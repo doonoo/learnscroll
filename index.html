@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LearnScroll</title>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="claude:search" content="A TikTok-style vertical feed where every swipe teaches something: mechanics, history, general knowledge and language phrases. Cards play automatically, some as animated explainers or as YouTube videos that play in the feed, include quick quizzes that bring missed questions back a few swipes later and again on later days as Review cards, and have likes, comments and saves. Full-screen colour cards with a right-side action rail, like a short-video app built for learning.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff;--dim:rgba(255,255,255,.72);--glass:rgba(0,0,0,.28);--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#111;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+h2,.big{font-family:Archivo,Inter,sans-serif;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#bar{position:fixed;z-index:5;top:0;left:0;right:0;padding:calc(var(--top) + 8px) 12px 18px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+#bar::-webkit-scrollbar{display:none}
+#bar button{flex:none;border:0;background:none;padding:10px 12px;min-height:44px;font-weight:600;font-size:15px;color:var(--dim);border-radius:22px}
+#bar button[aria-pressed=true]{color:#fff;background:rgba(255,255,255,.16)}
+#auto{margin-left:auto}
+</style>
+<nav id="bar" aria-label="Topics"></nav>
+
+<style>
+#feed{height:100dvh;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
+#feed::-webkit-scrollbar{display:none}
+.card{position:relative;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;justify-content:flex-end;padding:0 84px calc(var(--bot) + 40px) 20px}
+.motif{position:absolute;top:calc(var(--top) + 70px);right:-8%;width:min(78vw,440px);height:auto;color:var(--ac);opacity:.9;pointer-events:none}
+.card .body{position:relative;max-width:620px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:4px 10px;border-radius:14px;background:var(--ac);color:var(--on);margin-bottom:12px}
+.tag.rv{background:#fff;color:#111;margin-left:6px}
+.big{font-size:clamp(46px,14vw,88px);font-weight:800;line-height:1;color:var(--ac);margin:0 0 6px;text-shadow:3px 0 var(--bg),-3px 0 var(--bg),0 3px var(--bg),0 -3px var(--bg),2px 2px var(--bg),-2px 2px var(--bg),2px -2px var(--bg),-2px -2px var(--bg),0 0 10px var(--bg),0 0 10px var(--bg)}
+h2{font-size:clamp(28px,7.5vw,46px);line-height:1.06;margin:0 0 12px;font-weight:800}
+.card p{margin:0 0 10px;font-size:17px;color:var(--dim);max-width:62ch}
+.pr{font-size:15px;color:var(--ac);font-weight:600}
+.in>*{opacity:0;transform:translateY(18px)}
+.on .in>*{animation:rise .6s cubic-bezier(.2,.8,.2,1) forwards}
+.on .in>*:nth-child(2){animation-delay:.25s}.on .in>*:nth-child(3){animation-delay:.6s}.on .in>*:nth-child(4){animation-delay:1s}.on .in>*:nth-child(5){animation-delay:1.4s}.on .in>*:nth-child(6){animation-delay:1.8s}
+@keyframes rise{to{opacity:1;transform:none}}
+.on .spin{animation:spin 14s linear infinite;transform-origin:50% 50%}
+@keyframes spin{to{transform:rotate(360deg)}}
+.opts{display:grid;gap:8px;margin:6px 0 10px}
+.opts button{text-align:left;border:2px solid rgba(255,255,255,.35);background:var(--glass);padding:12px 14px;min-height:48px;border-radius:14px;font-size:16px;font-weight:500}
+.opts button.ok{border-color:#3ddc84;background:rgba(61,220,132,.22)}
+.opts button.no{border-color:#ff5c5c;background:rgba(255,92,92,.2)}
+.why{display:none}.done .why{display:block}
+.say{border:0;background:var(--ac);color:var(--on);font-weight:600;padding:10px 16px;min-height:44px;border-radius:22px;margin-top:4px}
+.prog{position:absolute;left:0;bottom:0;height:3px;width:100%;background:rgba(255,255,255,.18)}
+.prog i{display:block;height:100%;width:0;background:#fff}
+.paused{position:absolute;inset:0;display:none;place-items:center;pointer-events:none}
+.paused span{background:rgba(0,0,0,.5);padding:10px 18px;border-radius:24px;font-weight:600}
+.hold .paused{display:grid}
+</style>
+<style>
+.stage{position:absolute;top:calc(var(--top) + 66px);bottom:calc(var(--bot) + 274px);left:12px;right:70px;max-width:620px;pointer-events:none}
+.stage svg{display:block;width:100%;height:100%}
+.stage text{font:600 14px Inter,system-ui,sans-serif;fill:#fff}
+.k-anim .cap{min-height:166px}
+.k-anim .cap h2{margin-bottom:8px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:300px;margin-bottom:12px}
+.steps i{height:5px;border-radius:3px;background:rgba(255,255,255,.22)}
+.steps i.now{background:var(--ac)}
+.src{font-size:14px!important}
+a.say{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+a.say svg{width:20px;height:20px}
+a.say:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.player{position:absolute;top:calc(var(--top) + 74px);left:0;width:min(100%,720px,max(356px,(100dvh - 430px)*16/9));aspect-ratio:16/9;min-height:200px;background:#000;display:grid;place-items:center;text-align:center;color:var(--dim)}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.player p{margin:0;padding:16px}
+.player.off{visibility:hidden}
+.k-play .paused{display:none}
+.k-play h2{font-size:clamp(25px,6.6vw,42px)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .alt{background:var(--glass);color:#fff}
+@media (min-width:700px){.player{left:20px}}
+@media (max-height:740px) and (orientation:portrait){.k-play .tip{display:none}.k-play{padding-bottom:calc(var(--bot) + 20px)}.k-play h2{font-size:24px;margin-bottom:8px}}
+@media (max-height:600px) and (orientation:portrait){.k-play .rail{bottom:calc(var(--bot) + 12px);gap:4px}.k-play .rail button{min-width:48px;min-height:52px}.k-play .rail svg{width:28px;height:28px}.k-play .src{margin-bottom:6px}.k-play .tag{margin-bottom:6px}}
+@media (max-height:520px) and (orientation:landscape){.player{left:auto;right:76px;width:min(46%,480px)}.k-play .body{max-width:44%}.k-play .tip{display:none}.k-play h2{font-size:24px}}
+.k-yt .motif{right:4%;width:min(68vw,38dvh,400px)}
+.on .pick{animation:pick 6s ease-in-out infinite}
+.on .r2{animation-delay:1.2s}.on .r3{animation-delay:2.4s}
+@keyframes pick{0%,8%{fill:#2b1a10}20%,85%{fill:#fff}100%{fill:#2b1a10}}
+@media (max-height:740px){.k-yt .motif{opacity:.16}}
+@media (max-height:520px){.stage{left:52%;bottom:16px}.k-anim .body{max-width:46%}.k-yt .big{font-size:34px}.k-yt h2{font-size:22px;margin-bottom:6px}.k-yt p{font-size:15px;margin-bottom:6px}.k-yt .in>div:first-child{display:none}}
+@media (prefers-reduced-motion:reduce){.in>*{opacity:1!important;transform:none!important}.pick{fill:#fff}}
+</style>
+<main id="feed" aria-label="Learning feed"></main>
+
+<style>
+.rail{position:absolute;right:10px;bottom:calc(var(--bot) + 48px);display:grid;gap:14px;justify-items:center;z-index:2}
+.rail button{border:0;background:none;display:grid;justify-items:center;gap:2px;min-width:56px;min-height:56px;font-size:12px;font-weight:600;padding:0}
+.rail svg{width:34px;height:34px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+.rail [aria-pressed=true] svg{color:var(--hit,#ff3b5c)}
+.rail [data-a=save][aria-pressed=true] svg{color:#ffd23f}
+</style>
+
+<style>
+#sheet{position:fixed;inset:0;z-index:10;display:none;background:rgba(0,0,0,.45)}
+#sheet.open{display:block}
+#sheet .pan{position:absolute;left:0;right:0;bottom:0;max-height:70dvh;display:flex;flex-direction:column;background:#1b1b1f;border-radius:18px 18px 0 0;padding:14px 16px calc(var(--bot) + 14px)}
+#sheet header{display:flex;align-items:center;justify-content:space-between;font-weight:600}
+#sheet header button{border:0;background:none;font-size:15px;min-height:44px;padding:0 6px;color:var(--dim)}
+#list{overflow-y:auto;flex:1;margin:6px 0 10px}
+#list p{margin:0;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+#list small{display:block;color:var(--dim);font-size:13px}
+#list .none{color:var(--dim);border:0}
+#cf{display:flex;gap:8px}
+#cf input{flex:1;font:16px Inter,sans-serif;padding:12px 14px;border-radius:22px;border:1px solid rgba(255,255,255,.2);background:#26262b;color:#fff}
+#cf button{border:0;background:#ff3b5c;font-weight:600;padding:0 18px;border-radius:22px;min-height:44px}
+#toast{position:fixed;left:50%;bottom:calc(var(--bot) + 90px);transform:translateX(-50%);background:#fff;color:#111;font-weight:600;padding:10px 16px;border-radius:20px;z-index:20;display:none}
+</style>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><div class="pan">
+<header><span id="sh">Comments</span><button id="shx">Close</button></header>
+<div id="list"></div>
+<form id="cf"><input id="ci" maxlength="300" placeholder="Add a comment or a note to self" autocomplete="off"><button>Post</button></form>
+</div></div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const T={
+ mech:{n:'Mechanics',bg:'#1c1f24',ac:'#ff6a1f',on:'#111'},
+ hist:{n:'History',bg:'#2b1a10',ac:'#e3a83a',on:'#111'},
+ know:{n:'Knowledge',bg:'#0d2433',ac:'#36c6d3',on:'#062027'},
+ lang:{n:'Languages',bg:'#26112d',ac:'#ff5b93',on:'#1d0717'}
+};
+const M={
+ mech:'<svg class="motif" viewBox="0 0 200 200" aria-hidden="true"><g class="spin"><path fill="currentColor" opacity=".9" d="M88 8h24l4 22a72 72 0 0 1 18 7l18-13 17 17-13 18a72 72 0 0 1 7 18l22 4v24l-22 4a72 72 0 0 1-7 18l13 18-17 17-18-13a72 72 0 0 1-18 7l-4 22H88l-4-22a72 72 0 0 1-18-7l-18 13-17-17 13-18a72 72 0 0 1-7-18L8 112V88l22-4a72 72 0 0 1 7-18L24 48l17-17 18 13a72 72 0 0 1 18-7z"/><circle cx="100" cy="100" r="34" fill="#1c1f24"/></g></svg>',
+ hist:'<svg class="motif" viewBox="0 0 200 200" aria-hidden="true"><g fill="currentColor"><path d="M100 14 182 58H18z"/><rect x="18" y="62" width="164" height="12"/><rect x="34" y="82" width="20" height="86"/><rect x="72" y="82" width="20" height="86"/><rect x="110" y="82" width="20" height="86"/><rect x="148" y="82" width="20" height="86"/><rect x="10" y="172" width="180" height="16"/></g></svg>',
+ know:'<svg class="motif" viewBox="0 0 200 200" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7"><g class="spin"><ellipse cx="100" cy="100" rx="88" ry="32"/><ellipse cx="100" cy="100" rx="88" ry="32" transform="rotate(60 100 100)"/><ellipse cx="100" cy="100" rx="88" ry="32" transform="rotate(120 100 100)"/></g></g><circle cx="100" cy="100" r="16" fill="currentColor"/></svg>',
+ lang:'<svg class="motif" viewBox="0 0 200 200" aria-hidden="true"><path fill="currentColor" d="M20 30h120a14 14 0 0 1 14 14v62a14 14 0 0 1-14 14H74l-34 28v-28H20a14 14 0 0 1-14-14V44a14 14 0 0 1 14-14z"/><path fill="currentColor" opacity=".55" d="M164 70h16a14 14 0 0 1 14 14v56a14 14 0 0 1-14 14h-10v24l-28-24h-50a14 14 0 0 1-14-14v-6h62a24 24 0 0 0 24-24z"/></svg>'
+};
+const D=[
+// Mechanics
+['mech','fact',{big:'4 strokes',h:'Suck, squeeze, bang, blow',b:['Every gas engine cylinder repeats intake, compression, power and exhaust.','The crankshaft turns twice for each full cycle, so each cylinder fires every other turn.']}],
+['mech','fact',{big:'5252',h:'Where torque and horsepower meet',b:['Horsepower = torque (lb-ft) × RPM ÷ 5252.','That is why the torque and horsepower curves always cross at 5,252 RPM on a dyno chart.']}],
+['mech','quiz',{h:'In 5W-30 oil, what does the W mean?',o:['Weight','Winter','Wear rating','Water-resistant'],a:1,w:'W stands for winter. The first number is the cold-flow rating; the second (30) is the viscosity at engine operating temperature.'}],
+['mech','fact',{h:'Brake fluid drinks water',b:['Most brake fluid is hygroscopic: it pulls moisture from the air over time.','Water lowers its boiling point, so hard braking can boil it and give a spongy pedal. Many makers call for a flush every 2–3 years.']}],
+['mech','fact',{h:'Tighten lugs in a star',b:['Torque lug nuts in a crisscross (star) pattern, not around the circle.','It pulls the wheel flat against the hub so it seats evenly and does not warp the rotor.']}],
+['mech','quiz',{h:'What turns the alternator\'s AC into DC?',o:['Voltage regulator','Stator','Rectifier (diodes)','Starter solenoid'],a:2,w:'The alternator makes AC in the stator; a diode rectifier inside it converts that to DC to charge the battery.'}],
+['mech','fact',{h:'The three-way catalytic converter',b:['It turns carbon monoxide, unburned hydrocarbons and nitrogen oxides into carbon dioxide, water and nitrogen.','It works best when the engine runs right at the ideal air–fuel ratio, which is why the O2 sensors matter.']}],
+['mech','fact',{big:'1996',h:'OBD-II became standard',b:['Every car and light truck sold in the US from model year 1996 has an OBD-II port.','Codes starting with P are powertrain, B body, C chassis and U network.']}],
+['mech','quiz',{h:'Common coolant mix for most climates?',o:['100% antifreeze','50/50 antifreeze and water','25/75 antifreeze and water','Plain tap water'],a:1,w:'A 50/50 mix gives good freeze and boil protection. Pure antifreeze actually transfers heat worse. Always check the owner\'s manual.'}],
+['mech','fact',{h:'Spark plug gap matters',b:['The gap is the space the spark jumps between the electrodes.','Too wide and the coil may not fire it (misfire); too narrow and the spark is weak. Check it with a gap gauge before installing.']}],
+// History
+['hist','fact',{big:'3,800 yrs',h:'The Great Pyramid\'s record',b:['Built around 2560 BC for the pharaoh Khufu at Giza.','It stayed the tallest human-made structure on Earth for roughly 3,800 years.']}],
+['hist','fact',{big:'1440s',h:'Gutenberg\'s printing press',b:['Johannes Gutenberg developed movable metal type in Mainz, Germany.','The Gutenberg Bible, finished around 1455, helped books spread far faster than hand copying.']}],
+['hist','quiz',{h:'Which civilization built Machu Picchu?',o:['Maya','Aztec','Inca','Olmec'],a:2,w:'The Inca built it in the Andes of Peru in the 1400s.'}],
+['hist','fact',{big:'1215',h:'Magna Carta',b:['English barons forced King John to seal it at Runnymede.','It set the idea that even a king is bound by law.']}],
+['hist','fact',{big:'12 seconds',h:'The first powered flight',b:['On December 17, 1903, at Kitty Hawk, North Carolina, Orville Wright flew about 120 feet.','The Wright brothers made four flights that day; the longest lasted 59 seconds.']}],
+['hist','quiz',{h:'What was the Byzantine Empire\'s capital?',o:['Rome','Athens','Constantinople','Alexandria'],a:2,w:'Constantinople, today\'s Istanbul, until it fell to the Ottomans in 1453.'}],
+['hist','fact',{h:'The Silk Road',b:['A web of trade routes, not one road, linking China to the Mediterranean.','It carried silk, spices, paper, ideas and diseases. The name was coined in 1877 by the geographer Ferdinand von Richthofen.']}],
+['hist','fact',{big:'1869',h:'The golden spike',b:['The first US transcontinental railroad was completed at Promontory Summit, Utah.','A cross-country trip dropped from months to about a week.']}],
+['hist','quiz',{h:'What did the Rosetta Stone help decode?',o:['Cuneiform','Egyptian hieroglyphs','Linear B','Mayan glyphs'],a:1,w:'Found in 1799, it repeats one decree in hieroglyphs, Demotic and Greek. Champollion cracked hieroglyphs with it in 1822.'}],
+['hist','fact',{big:'1324',h:'Mansa Musa\'s pilgrimage',b:['The ruler of the Mali Empire travelled to Mecca with a huge caravan of gold.','He spent and gave away so much in Cairo that the value of gold there dropped for years.']}],
+// Knowledge
+['know','fact',{big:'8 min 20 s',h:'Sunlight is old news',b:['Light from the Sun takes about 8 minutes 20 seconds to reach Earth.','So you always see the Sun as it was a few minutes ago.']}],
+['know','fact',{big:'3 hearts',h:'The octopus',b:['Two hearts pump blood through the gills; one pumps it to the rest of the body.','Its blood is blue because it uses copper-based hemocyanin to carry oxygen.']}],
+['know','quiz',{h:'What is the largest organ of the human body?',o:['Liver','Brain','Skin','Lungs'],a:2,w:'The skin. On an adult it covers about 2 square meters.'}],
+['know','fact',{h:'Why honey doesn\'t spoil',b:['Honey is low in water and naturally acidic, so bacteria cannot grow in it.','Sealed properly, it can last for years. It may crystallize, but warming it gently brings it back.']}],
+['know','fact',{big:'+9%',h:'Ice floats for a reason',b:['Water expands by about 9% when it freezes, so ice is less dense than liquid water.','That keeps lakes freezing from the top down, which lets fish survive winter underneath.']}],
+['know','quiz',{h:'Which gas do plants take in for photosynthesis?',o:['Oxygen','Nitrogen','Carbon dioxide','Hydrogen'],a:2,w:'Plants take in carbon dioxide and, using sunlight, make sugar and release oxygen.'}],
+['know','fact',{h:'Bananas are berries',b:['Botanically, a berry grows from one flower with one ovary and has seeds inside.','Bananas, grapes and tomatoes qualify. Strawberries do not, since their seeds are on the outside.']}],
+['know','fact',{big:'5×',h:'Hotter than the Sun',b:['A lightning bolt can reach about 30,000 K.','That is roughly five times hotter than the surface of the Sun.']}],
+['know','quiz',{h:'How many bones does an adult human have?',o:['186','206','226','300'],a:1,w:'206. Babies are born with closer to 300, and many fuse as they grow.'}],
+['know','fact',{big:'8,849 m',h:'Mount Everest\'s height',b:['That is the official height from a 2020 China–Nepal survey, about 29,032 feet.','Its peak is still rising a few millimeters a year as the Indian plate pushes north.']}],
+// Languages
+['lang','phrase',{l:'Spanish',s:'¿Dónde está el baño?',c:'es-ES',p:'DOHN-deh es-TAH el BAH-nyoh',m:'Where is the bathroom?'}],
+['lang','phrase',{l:'French',s:'Je voudrais un café, s\'il vous plaît.',c:'fr-FR',p:'zhuh voo-DRAY uhn kah-FAY, seel voo PLAY',m:'I would like a coffee, please.'}],
+['lang','phrase',{l:'Hebrew',s:'שָׁלוֹם',c:'he-IL',p:'shah-LOHM',m:'Peace. Also used for hello and goodbye.'}],
+['lang','phrase',{l:'Japanese',s:'ありがとうございます',c:'ja-JP',p:'ah-ree-GAH-toh go-ZAI-mas',m:'Thank you very much (polite).'}],
+['lang','phrase',{l:'German',s:'Wie spät ist es?',c:'de-DE',p:'vee SHPAYT ist ess',m:'What time is it?'}],
+['lang','quiz',{l:'Spanish',h:'What does "biblioteca" mean?',o:['Bookstore','Library','Bible study','Bookshelf'],a:1,w:'Library. A bookstore is "librería", a classic false friend for English speakers.'}],
+['lang','phrase',{l:'Hebrew',s:'תּוֹדָה',c:'he-IL',p:'toh-DAH',m:'Thank you.'}],
+['lang','quiz',{l:'French',h:'When would you say "Bonsoir"?',o:['In the morning','At lunch','In the evening','When leaving forever'],a:2,w:'Bonsoir means good evening. During the day, use bonjour.'}],
+['lang','phrase',{l:'Portuguese',s:'Obrigado / Obrigada',c:'pt-BR',p:'oh-bree-GAH-doo / oh-bree-GAH-dah',m:'Thank you. Men say obrigado, women say obrigada.'}],
+['lang','fact',{l:'Spanish',h:'Ser vs. estar',b:['Both mean "to be".','Ser is for what something is (identity, origin, time): Soy de Tennessee. Estar is for states and locations: Estoy cansado. El taller está cerca.']}],
+// Mechanics (added)
+['mech','fact',{h:'Diesels have no spark plugs',b:['A diesel engine squeezes air until it is hot enough to ignite the fuel sprayed into it.','That is why diesels run higher compression ratios than gas engines, and part of why they are more efficient.']}],
+['mech','quiz',{h:'What spins a turbocharger?',o:['A belt from the crankshaft','An electric starter','Exhaust gas','Coolant pressure'],a:2,w:'Exhaust gas spins the turbine, which drives a compressor that packs more air into the engine. A supercharger is the one usually driven by a belt.'}],
+['mech','fact',{h:'Why cars need a differential',b:['In a turn, the outer wheel travels farther than the inner wheel.','The differential sends power to both drive wheels while letting them turn at different speeds, so the tires do not fight each other.']}],
+['mech','fact',{big:'14.7:1',h:'The ideal gasoline mix',b:['About 14.7 parts of air to 1 part of gasoline, by mass, burns with nothing left over.','More fuel than that is called rich. More air than that is called lean.']}],
+['mech','quiz',{h:'Interference engine, snapped timing belt. What can happen?',o:['The battery drains','The brakes lock','The oil turns to sludge','Pistons hit the valves'],a:3,w:'The valves and pistons share space at different times. Lose the timing and they can collide and bend valves.'}],
+['mech','fact',{big:'2/32"',h:'When a tire is worn out',b:['Tires are not safe once the tread is down to 2/32 of an inch.','Penny test: put Lincoln\'s head into the tread upside down. If you can see the top of his head, replace the tire.']}],
+['mech','fact',{h:'Your tires have a birthday',b:['Find the code starting with DOT on the sidewall. The last four digits are the week and year it was made.','So 2324 means the 23rd week of 2024.']}],
+['mech','quiz',{h:'Where is the right tire pressure listed?',o:['On the tire sidewall','On the driver\'s door edge label','On the gas cap','On the wheel rim'],a:1,w:'Use that label or the owner\'s manual. The number on the sidewall is the tire\'s maximum, not the recommendation.'}],
+['mech','fact',{big:'15× a second',h:'What ABS is doing',b:['Some anti-lock systems can release and reapply the brakes up to 15 times a second, so the wheels keep rolling and you can still steer.','On loose gravel or snow, it can take longer to stop.']}],
+['mech','fact',{h:'Octane is not power',b:['The octane rating measures how well gasoline resists knock, which is fuel going off too early in the cylinder.','If your car is made for regular, premium brings little or no benefit in normal driving.']}],
+['mech','fact',{h:'Braking that charges the battery',b:['When an electric or hybrid car slows down, its motor runs as a generator and sends energy back to the battery.','Regular friction brakes are still there for hard stops and for coming to a full stop.']}],
+['mech','quiz',{h:'A 12-volt circuit carries 3 amps. What is its resistance?',o:['4 ohms','9 ohms','15 ohms','36 ohms'],a:0,w:'Ohm\'s law: resistance = voltage ÷ current. So 12 ÷ 3 = 4 ohms.'}],
+['mech','fact',{big:'12.6 V',h:'A full "12-volt" battery',b:['A lead-acid car battery has six cells of about 2.1 volts each.','Fully charged and at rest, that adds up to about 12.6 volts, so a reading right at 12 means it is low.']}],
+['mech','fact',{h:'Negative off first, on last',b:['When you disconnect a car battery, take off the negative cable first and put it back last.','Starting with the positive can cause a short if your wrench touches the metal body.']}],
+['mech','quiz',{h:'What does code P0300 mean?',o:['Low oil pressure','Random or multiple cylinder misfire','Bad oxygen sensor','Loose gas cap'],a:1,w:'P0300 is a random or multiple cylinder misfire. P0301 points to cylinder 1, P0302 to cylinder 2, and so on.'}],
+['mech','fact',{h:'A longer wrench does the work',b:['Torque = force × distance from the bolt.','Push with the same force on a wrench twice as long and you get twice the torque. That is why a breaker bar frees stuck bolts.']}],
+['mech','fact',{h:'The thermostat runs on wax',b:['Inside is a sealed pellet of wax. As the engine warms up, the wax melts, expands and pushes a valve open.','Until then, coolant is mostly kept out of the radiator so the engine heats up faster.']}],
+['mech','quiz',{h:'What does "CV" stand for in CV joint?',o:['Central valve','Curved vane','Constant velocity','Control vector'],a:2,w:'A constant-velocity joint keeps both shafts turning at the same speed, even at an angle. A torn rubber boot lets dirt in and ruins it quickly.'}],
+['mech','fact',{big:'1-3-4-2',h:'A common firing order',b:['Most inline four-cylinder engines fire cylinder 1, then 3, then 4, then 2.','Spacing the firing evenly keeps the engine smooth. Mix up the plug wires and it will run badly or not at all.']}],
+['mech','fact',{h:'Gears trade speed for torque',b:['When a small gear drives a bigger one, the big gear turns slower but with more torque.','With 13 teeth driving 42, you get about 3.2 times the torque at about a third of the speed.']}],
+['mech','quiz',{h:'Which pollutant does an EGR valve mainly reduce?',o:['Carbon dioxide','Lead','Sulfur','Nitrogen oxides (NOx)'],a:3,w:'Sending some exhaust back into the cylinders lowers the peak burn temperature, and NOx forms mostly at high temperatures.'}],
+['mech','fact',{big:'745.7 W',h:'What one horsepower is',b:['James Watt set it at 33,000 foot-pounds of work per minute.','He needed a way to show mill owners how many horses his steam engine could replace.']}],
+['mech','fact',{h:'How brake fluid multiplies force',b:['Pressure in a sealed fluid pushes equally everywhere.','If the piston at the wheel has four times the area of the one at the pedal, it pushes four times as hard, but moves only a quarter as far.']}],
+['mech','quiz',{h:'How do you connect a multimeter to measure current?',o:['In series with the circuit','Across the battery','Across the fuse box','To ground only'],a:0,w:'Current has to flow through the meter, so it goes in series. Voltage is measured across a part, in parallel.'}],
+['mech','fact',{h:'What the PCV valve is for',b:['Some combustion gas always leaks past the piston rings into the crankcase. It is called blow-by.','The PCV system pulls it back into the intake to be burned. Without it you get sludge and leaking seals.']}],
+// History (added)
+['hist','fact',{big:'776 BC',h:'The first Olympics',b:['That is the traditional date of the first Games at Olympia, held every four years in honor of Zeus.','The first event was the stadion, a sprint of about 192 meters.']}],
+['hist','quiz',{h:'Who finished Magellan\'s voyage after he died?',o:['Vasco da Gama','Juan Sebastián Elcano','Amerigo Vespucci','Hernán Cortés'],a:1,w:'Magellan was killed in the Philippines in 1521. Elcano reached Spain in 1522 with 18 men, completing the first trip around the world.'}],
+['hist','fact',{big:'21.5 hours',h:'How long Apollo 11 stayed',b:['On July 20, 1969, Neil Armstrong and Buzz Aldrin landed on the Moon while Michael Collins orbited above.','They walked outside for about two and a half hours and brought back 21.5 kg of rock and soil.']}],
+['hist','fact',{big:'1989',h:'The Berlin Wall opens',b:['East Germany began building it on August 13, 1961. It ran about 155 km around West Berlin.','On November 9, 1989, it was announced that people could cross, and crowds poured through that night.']}],
+['hist','quiz',{h:'Where was the Kingdom of Aksum based?',o:['Nigeria','Morocco','Eritrea and northern Ethiopia','South Africa'],a:2,w:'Aksum was a major trading power that minted its own gold coins. Its king Ezana adopted Christianity in the 300s.'}],
+['hist','fact',{h:'Great Zimbabwe',b:['The Shona people built this stone city in southern Africa between about 1100 and 1450.','Its huge walls are cut granite blocks laid in neat rows without mortar. The modern country is named after it.']}],
+['hist','fact',{big:'1804',h:'Haiti wins its freedom',b:['Enslaved people rose up in 1791, and Toussaint Louverture became their best-known general.','On January 1, 1804, Jean-Jacques Dessalines declared independence, creating a state free of slavery and led by former captives.']}],
+['hist','quiz',{h:'Who was the first person in space?',o:['Neil Armstrong','John Glenn','Alan Shepard','Yuri Gagarin'],a:3,w:'Soviet pilot Yuri Gagarin circled the Earth once in Vostok 1 on April 12, 1961. The flight took 108 minutes.'}],
+['hist','fact',{big:'38 minutes',h:'The shortest war on record',b:['Britain and the Sultanate of Zanzibar fought on the morning of August 27, 1896.','Most accounts say it was over in 38 minutes. Others say up to 45.']}],
+['hist','fact',{h:'The Black Death',b:['Plague swept through Europe from 1346 to 1353, caused by the bacterium Yersinia pestis.','Estimates vary, but it killed somewhere between 30% and 60% of Europe\'s people.']}],
+['hist','quiz',{h:'Who was the first woman to win a Nobel Prize?',o:['Marie Curie','Rosalind Franklin','Ada Lovelace','Mother Teresa'],a:0,w:'Marie Curie shared the Physics prize in 1903, then won Chemistry in 1911. No one else has won in two different sciences.'}],
+['hist','fact',{big:'1893',h:'Votes for women',b:['New Zealand became the first self-governing country where women could vote in parliamentary elections.','The law was signed on September 19, 1893.']}],
+['hist','fact',{big:'8,000',h:'The Terracotta Army',b:['In 1974, farmers digging a well in China hit pieces of a clay soldier.','More than 8,000 life-size soldiers are thought to guard the tomb of Qin Shi Huang, the first emperor of China.']}],
+['hist','quiz',{h:'Which city stands on the ruins of the Aztec capital?',o:['Lima','Mexico City','Bogotá','Guatemala City'],a:1,w:'Tenochtitlan was built on an island in Lake Texcoco. It fell to Hernán Cortés and his allies in 1521, and Mexico City grew on top of it.'}],
+['hist','fact',{h:'The Code of Hammurabi',b:['A king of Babylon had his laws carved into a basalt pillar taller than a person, around 1750 BC.','The laws are numbered up to 282. You can see the stone today in the Louvre in Paris.']}],
+['hist','fact',{big:'AD 79',h:'The day Pompeii vanished',b:['Mount Vesuvius erupted and buried the Roman town under 4 to 6 meters of ash and pumice.','The ash preserved homes, streets and wall paintings for centuries.']}],
+['hist','quiz',{h:'Which Roman emperor built a 73-mile wall across northern Britain?',o:['Nero','Augustus','Hadrian','Constantine'],a:2,w:'Work on Hadrian\'s Wall began in AD 122. Long stretches of it still stand.'}],
+['hist','fact',{big:'1896',h:'Ethiopia defeats Italy',b:['At the Battle of Adwa on March 1, Emperor Menelik II\'s army beat an invading Italian force.','Italy had to recognize Ethiopia\'s independence, and Adwa became a symbol of freedom across Africa.']}],
+['hist','fact',{big:'537',h:'Hagia Sophia is finished',b:['Emperor Justinian I built it in Constantinople in about five years.','It was the largest church in the world for more than 500 years. It later became a mosque, then a museum, and in 2020 a mosque again.']}],
+['hist','quiz',{h:'Which treaty ended the war between Germany and the Allies after World War I?',o:['Treaty of Paris','Treaty of Tordesillas','Treaty of Ghent','Treaty of Versailles'],a:3,w:'It was signed on June 28, 1919, in the Hall of Mirrors at the Palace of Versailles in France.'}],
+['hist','fact',{big:'73,000 mi',h:'Ibn Battuta\'s travels',b:['In 1325, at age 21, he left Tangier in Morocco for the pilgrimage to Mecca, and kept going.','He is said to have covered around 73,000 miles across Africa, the Middle East and Asia.']}],
+['hist','fact',{big:'1914',h:'The Panama Canal opens',b:['It opened on August 15 and saved ships the long trip around South America.','Locks lift each ship about 26 meters (85 feet) up to Gatun Lake, then lower it again on the other side.']}],
+['hist','quiz',{h:'In what year did Japan formally surrender, ending World War II?',o:['1945','1939','1943','1950'],a:0,w:'Japan signed the surrender on September 2, 1945, aboard the USS Missouri in Tokyo Bay.'}],
+['hist','fact',{big:'1206',h:'Genghis Khan takes power',b:['A council of Mongol tribes made a leader named Temüjin their ruler, and he took the title Genghis Khan.','His heirs ruled the largest connected land empire in history, about 23.5 million square kilometers.']}],
+['hist','fact',{big:'1928',h:'Penicillin, by accident',b:['Alexander Fleming left a dish of bacteria on his bench and went on vacation.','A stray mold had killed the bacteria around it. He named the substance it made penicillin.']}],
+// Knowledge (added)
+['know','fact',{big:'243 days',h:'A day longer than a year',b:['Venus takes 243 Earth days to spin once, but only 225 to go around the Sun.','It also spins backward compared with Earth, so there the Sun rises in the west.']}],
+['know','quiz',{h:'Which planet has the most known moons?',o:['Jupiter','Saturn','Uranus','Neptune'],a:1,w:'Saturn, by far. NASA listed 293 confirmed moons in August 2026, and the count keeps growing.'}],
+['know','fact',{h:'How far away is the lightning?',b:['Count the seconds between the flash and the thunder.','Divide by 5 for miles, or by 3 for kilometers. Ten seconds means it is about 2 miles away.']}],
+['know','fact',{big:'110 feet',h:'The largest animal ever',b:['Blue whales can reach 110 feet and 330,000 pounds.','They live almost entirely on tiny krill. The biggest may eat up to 6 tons a day.']}],
+['know','quiz',{h:'Where is the smallest bone in your body?',o:['Little toe','Nose','Ear','Fingertip'],a:2,w:'The stapes, or stirrup, sits in the middle ear and is only about 3 mm long. It passes sound vibrations to the inner ear.'}],
+['know','fact',{big:'71%',h:'A planet of salt water',b:['Water covers about 71% of Earth\'s surface, and more than 96% of all that water is salty.','Of the fresh water, over two thirds is locked in glaciers and ice.']}],
+['know','fact',{big:'3 billion',h:'The letters in your DNA',b:['The human genome is written with about 3 billion pairs of chemical letters: A, C, G and T.','They are packed into 23 pairs of chromosomes and hold about 20,000 genes.']}],
+['know','quiz',{h:'What is most of the air made of?',o:['Oxygen','Carbon dioxide','Argon','Nitrogen'],a:3,w:'Dry air is about 78% nitrogen, 21% oxygen and just under 1% argon.'}],
+['know','fact',{big:'10,935 m',h:'The deepest known point',b:['The Challenger Deep lies in the Mariana Trench in the western Pacific, nearly 11 km down.','Jacques Piccard and Don Walsh were the first to reach it, in 1960.']}],
+['know','fact',{big:'2.5×',h:'A volcano bigger than Everest',b:['Olympus Mons on Mars rises about 21 km, roughly two and a half times Everest\'s height above sea level.','It is about 600 km wide.']}],
+['know','quiz',{h:'Gold\'s chemical symbol is Au. Where does that come from?',o:['The Latin word aurum','The city of Aurangabad','The word "authentic"','Its discoverer\'s initials'],a:0,w:'Aurum is Latin for gold.'}],
+['know','fact',{h:'Why the sky is blue',b:['Air scatters blue light more than red because blue travels in shorter waves.','At sunset the light crosses much more air. Most of the blue is scattered away, leaving reds and yellows.']}],
+['know','fact',{h:'The biggest desert is frozen',b:['A desert is defined by how little rain or snow falls, usually under 250 mm a year, not by heat.','Antarctica qualifies. At about 14.2 million square kilometers, it is far bigger than the Sahara.']}],
+['know','quiz',{h:'Which blood type is the universal red cell donor?',o:['AB positive','O negative','A positive','B negative'],a:1,w:'O negative red cells can be given when there is no time to check a patient\'s type. Only about 7% of people have it.'}],
+['know','fact',{big:'3.8 cm',h:'The Moon is leaving',b:['It drifts about 3.8 cm (1.5 inches) farther from Earth every year.','We know because lasers bounce off mirrors that Apollo astronauts left there.']}],
+['know','fact',{h:'Bees dance directions',b:['A honey bee that finds food does a waggle dance back at the hive.','The angle shows the direction compared with the Sun. The longer the waggle, the farther the food.']}],
+['know','quiz',{h:'Which is the largest ocean?',o:['Atlantic','Indian','Pacific','Arctic'],a:2,w:'The Pacific covers about 63 million square miles and holds more than half of the open water on Earth.'}],
+['know','fact',{h:'The animal that survived space',b:['Tardigrades are about half a millimeter long. When they dry out, they curl up and shut down.','In 2007, dried tardigrades spent 10 days in open space. Vacuum alone barely hurt them, though strong sunlight killed most.']}],
+['know','fact',{big:'−273.15 °C',h:'As cold as it gets',b:['Absolute zero is the lowest possible temperature, equal to −459.67 °F.','Nothing can actually reach it, but scientists have come within a tiny fraction of a degree.']}],
+['know','quiz',{h:'Which organ makes insulin?',o:['Liver','Kidney','Stomach','Pancreas'],a:3,w:'Beta cells in the pancreas make it. Insulin lowers blood sugar by helping cells take in glucose.'}],
+['know','fact',{big:'116 m',h:'The tallest living tree',b:['Hyperion is a coast redwood in Redwood National Park, California, about 381 feet tall.','Its exact location is kept quiet, and the area around it is closed to visitors.']}],
+['know','fact',{h:'Diamond and pencil lead',b:['Both diamond and graphite are pure carbon.','In diamond, every atom locks to four others in a rigid 3D frame. In graphite, the atoms form flat sheets that slide apart, so it rubs off on paper.']}],
+['know','quiz',{h:'Which metal is liquid at room temperature?',o:['Mercury','Lead','Tin','Zinc'],a:0,w:'Mercury stays liquid down to about −39 °C. It is toxic, so never handle it.'}],
+['know','fact',{big:'70 beats',h:'Wings in every second',b:['A ruby-throated hummingbird beats its wings about 70 times a second in normal flight.','Hummingbirds can hover, fly backward and even fly upside down.']}],
+['know','fact',{h:'The meter is made of light',b:['Light in a vacuum travels exactly 299,792,458 meters per second.','It is exact because, since 1983, the meter has been defined as the distance light covers in 1/299,792,458 of a second.']}],
+// Languages (added)
+['lang','phrase',{l:'Spanish',s:'¿Cuánto cuesta?',c:'es-ES',p:'KWAHN-toh KWES-tah',m:'How much does it cost?'}],
+['lang','phrase',{l:'Italian',s:'Buona sera',c:'it-IT',p:'BWOH-nah SEH-rah',m:'Good evening.'}],
+['lang','quiz',{l:'Spanish',h:'What does "embarazada" mean?',o:['Embarrassed','Angry','Pregnant','Tired'],a:2,w:'Pregnant. It is a famous false friend. To say you are embarrassed, try "me da vergüenza".'}],
+['lang','phrase',{l:'Hebrew',s:'בֹּקֶר טוֹב',c:'he-IL',p:'BOH-ker TOHV',m:'Good morning.'}],
+['lang','phrase',{l:'French',s:'Où est la gare ?',c:'fr-FR',p:'oo eh lah GAHR',m:'Where is the train station?'}],
+['lang','fact',{l:'Mandarin',h:'One sound, four meanings',b:['Mandarin has four main tones, and changing the tone changes the word.','Mā (high) is mother, má (rising) is hemp, mǎ (dipping) is horse and mà (falling) is to scold.']}],
+['lang','phrase',{l:'Mandarin',s:'你好',c:'zh-CN',p:'nee HOW (nǐ hǎo)',m:'Hello.'}],
+['lang','phrase',{l:'Japanese',s:'すみません',c:'ja-JP',p:'soo-mee-mah-SEN',m:'Excuse me.'}],
+['lang','quiz',{l:'German',h:'What does the German word "Gift" mean?',o:['Present','Poison','Party','Gravy'],a:1,w:'Poison. A present is "Geschenk".'}],
+['lang','phrase',{l:'German',s:'Ich verstehe nicht.',c:'de-DE',p:'ikh fer-SHTAY-uh nikht',m:'I don\'t understand.'}],
+['lang','phrase',{l:'Spanish',s:'Mucho gusto',c:'es-ES',p:'MOO-choh GOOS-toh',m:'Nice to meet you.'}],
+['lang','phrase',{l:'Korean',s:'안녕하세요',c:'ko-KR',p:'ahn-nyung-hah-seh-yoh',m:'Hello (polite).'}],
+['lang','quiz',{l:'French',h:'You want to borrow a book in Paris. Where do you go?',o:['La librairie','La boulangerie','La gare','La bibliothèque'],a:3,w:'La bibliothèque is the library. La librairie looks right, but it is a bookshop.'}],
+['lang','phrase',{l:'Hebrew',s:'מַה שְּׁלוֹמְךָ?',c:'he-IL',p:'mah shlohm-KHAH',m:'How are you? To a woman, say mah shloh-MEKH.'}],
+['lang','phrase',{l:'Portuguese',s:'Bom dia',c:'pt-BR',p:'bohn JEE-ah',m:'Good morning.'}],
+['lang','fact',{l:'Hebrew',h:'Reading from right to left',b:['The Hebrew alphabet has 22 letters and is written right to left. Five letters change shape at the end of a word.','Vowels can be shown as small marks called niqqud, but everyday writing usually leaves them out.']}],
+['lang','phrase',{l:'Italian',s:'Il conto, per favore.',c:'it-IT',p:'eel KOHN-toh, pehr fah-VOH-reh',m:'The check, please.'}],
+['lang','phrase',{l:'French',s:'Parlez-vous anglais ?',c:'fr-FR',p:'par-lay VOO ahn-GLEH',m:'Do you speak English?'}],
+['lang','quiz',{l:'Portuguese',h:'A door in Brazil says "PUXE". What do you do?',o:['Pull','Push','Knock','Wait'],a:0,w:'Pull. It sounds a bit like "push", which catches many visitors. Push is "empurre".'}],
+['lang','phrase',{l:'Japanese',s:'おはようございます',c:'ja-JP',p:'oh-hah-YOH goh-zah-ee-mahs',m:'Good morning (polite).'}],
+['lang','phrase',{l:'Hebrew',s:'בְּבַקָּשָׁה',c:'he-IL',p:'beh-vah-kah-SHAH',m:'Please. Also used for you\'re welcome.'}],
+['lang','fact',{l:'German',h:'Every noun gets a capital',b:['In German, all nouns start with a capital letter, not just names.','So "the dog and the house" is der Hund und das Haus.']}],
+['lang','phrase',{l:'Mandarin',s:'谢谢',c:'zh-CN',p:'shyeh-shyeh (xièxie)',m:'Thank you.'}],
+['lang','quiz',{l:'Japanese',h:'When do people say "itadakimasu"?',o:['When answering the phone','Right before eating','When leaving home','At bedtime'],a:1,w:'It is said just before a meal. After eating, people say "gochisōsama deshita".'}],
+['lang','phrase',{l:'Spanish',s:'Necesito ayuda',c:'es-ES',p:'neh-seh-SEE-toh ah-YOO-dah',m:'I need help.'}]
+].map(([t,k,x],i)=>({id:t+i,t,k,...x}));
+
+// Video cards. They carry their own ids, so cards appended to D never shift them. `after` keeps a quiz right behind its card.
+const YT='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+const LOTS='<svg class="motif" viewBox="0 0 200 200" aria-hidden="true"><path fill="currentColor" d="M34 22 100 4l66 18v158H34z"/><path fill="currentColor" d="M22 184h156v14H22z"/>'+
+ [0,1,2,3,4,5,6,7].map(r=>[0,1,2,3,4].map(c=>'<rect x="'+(48+c*22)+'" y="'+(38+r*17)+'" width="16" height="7" rx="2" fill="#2b1a10" class="'+({1:'pick r1',4:'pick r2',6:'pick r3'}[r]||'')+'"/>').join('')).join('')+'</svg>';
+const V=[
+ {id:'v-diff',t:'mech',k:'play',l:'Video',vid:'SOgoejxzF8c',h:'How a differential works',p:'In a corner, the outer wheel has farther to travel. A differential lets the two wheels spin at different speeds.',src:'How a Differential works? · Sabin Civil Engineering'},
+ {id:'v-diff-q',after:'v-diff',t:'mech',k:'quiz',h:'In a left turn, which wheels travel farther?',o:['The left ones','They travel the same','The right ones','Only the front ones'],a:2,w:'The right wheels are on the outside of a left turn, so they cover a longer path and must spin faster.'},
+ {id:'v-mansa',t:'hist',k:'play',l:'Video',vid:'O3YJMaL55TM',h:'The richest king of the 1300s?',p:'Mansa Musa ruled the Mali Empire and became famous for the gold he carried to Mecca.',src:'Mansa Musa, one of the wealthiest people who ever lived · TED-Ed'},
+ {id:'v-mansa-q',after:'v-mansa',t:'hist',k:'quiz',h:'Which empire did Mansa Musa rule?',o:['Mali','Aksum','Ottoman','Songhai'],a:0,w:'The Mali Empire in West Africa, which grew rich on gold and salt trade.'},
+ {id:'v-ketchup',t:'know',k:'play',l:'Video',vid:'KB43fM_ozKQ',h:'Why ketchup gets stuck',p:'Ketchup is a non-Newtonian fluid: push it hard enough and it suddenly flows more easily.',src:'Why is ketchup so hard to pour? · TED-Ed'},
+ {id:'v-ketchup-q',after:'v-ketchup',t:'know',k:'quiz',h:'What happens to ketchup when you shake it hard?',o:['It gets thicker','It gets thinner','It freezes','Nothing'],a:1,w:'It gets thinner and flows. This is called shear thinning, and paint does it too.'},
+ {id:'v-spanish',t:'lang',k:'play',l:'Spanish video',vid:'8wNakkUBWvw',h:'50 phrases for a first conversation',p:'Say each phrase out loud after you hear it. Pause whenever you need to.',src:'50 Phrases to Survive Your First Spanish Conversation · Easy Spanish'},
+ {id:'v-spanish-q',after:'v-spanish',t:'lang',k:'quiz',l:'Spanish',h:'You did not catch that. What do you say?',o:['Mucho gusto','¿Cuánto cuesta?','Hasta luego','¿Puede repetir, por favor?'],a:3,w:'"¿Puede repetir, por favor?" means "Can you repeat that, please?"'},
+ {id:'v-gearbox',t:'mech',k:'play',l:'Video',vid:'wCu9W9xNwtI',h:'Inside a manual gearbox',p:'Each pair of gears trades speed for torque differently. The clutch lets you switch between them.',src:'Manual Transmission, How it works? · Sabin Civil Engineering'},
+ {id:'v-gearbox-q',after:'v-gearbox',t:'mech',k:'quiz',h:'What does pressing the clutch pedal do?',o:['Adds fuel','Disconnects the engine from the gearbox','Locks the wheels','Cools the gears'],a:1,w:'It separates the engine from the gearbox so you can change gear without grinding.'},
+ {id:'v-inca',t:'hist',k:'play',l:'Video',vid:'UO5ktwPXsyM',h:'The rise and fall of the Inca',p:'From Cusco, the Inca built the largest empire in the Americas before the Spanish arrived.',src:'The rise and fall of the Inca Empire · TED-Ed'},
+ {id:'v-inca-q',after:'v-inca',t:'hist',k:'quiz',h:'What was the capital of the Inca Empire?',o:['Lima','Quito','Cusco','La Paz'],a:2,w:'Cusco, high in the Andes of what is now Peru.'},
+ {id:'v-oil',t:'know',k:'play',l:'Video',vid:'h5yIJXdItgo',h:'Why oil and water split',p:'Water molecules are polar and cling to each other. Oil is not polar, so it gets left out.',src:'Why don\'t oil and water mix? · TED-Ed'},
+ {id:'v-oil-q',after:'v-oil',t:'know',k:'quiz',h:'What lets soap mix oil into water?',o:['One end likes water, the other likes oil','It heats the water','It turns oil into water','It makes the water heavier'],a:0,w:'Soap molecules hold onto oil with one end and water with the other, so rinsing carries the oil away.'},
+ {id:'v-evolve',t:'lang',k:'play',l:'Video',vid:'iWDKsHm6gTA',h:'How one language becomes many',p:'When groups of speakers drift apart, so does their speech, until they no longer understand each other.',src:'How languages evolve · TED-Ed'},
+ {id:'v-evolve-q',after:'v-evolve',t:'lang',k:'quiz',h:'Which language did Spanish, French and Italian grow from?',o:['Greek','Latin','German','Arabic'],a:1,w:'Latin, the language of Rome. Portuguese and Romanian grew from it too.'},
+ {id:'v-4stroke',t:'mech',k:'anim',l:'Animated',ms:26000,steps:[
+  ['Intake: suck','The intake valve opens and the piston drops, pulling in air and fuel.'],
+  ['Compression: squeeze','Both valves shut. The piston rises and packs the mix into a tiny space.'],
+  ['Power: bang','The spark plug fires. Burning gas shoves the piston down and turns the crank.'],
+  ['Exhaust: blow','The exhaust valve opens and the rising piston pushes the burned gas out.'],
+  ['Two turns, one bang','The crankshaft turns twice per cycle, but only one stroke makes power.']]},
+ {id:'v-4stroke-q',after:'v-4stroke',t:'mech',k:'quiz',h:'How many crankshaft turns does one four-stroke cycle take?',o:['One','Two','Four','Eight'],a:1,w:'Two. Each stroke is half a turn, so intake, compression, power and exhaust add up to two full turns.'},
+ {id:'v-athens',t:'hist',k:'play',l:'Video',vid:'0fivQUlC7-8',p:'About 1,100 citizens held office each year. Only about 100 were elected; most others were drawn by lot.',h:'How Athens filled most offices',b:['About 1,100 citizens held office each year. Only about 100 were elected; most others were drawn by lot.','Women, enslaved people and resident foreigners were shut out.'],
+  src:'What did democracy really mean in Athens? · TED-Ed',url:'https://www.youtube.com/watch?v=0fivQUlC7-8'},
+ {id:'v-athens-q',after:'v-athens',t:'hist',k:'quiz',h:'How did Athens choose its Council of 500?',o:['Popular election','Appointed by generals','By lottery','By wealth'],a:2,w:'By lot, every year, with 50 members from each of the ten tribes. The ten generals were elected instead.'}
+];
+D.push(...V);
+const pair=a=>{const q=a.filter(c=>c.after&&a.some(x=>x.id===c.after));return a.flatMap(c=>q.includes(c)?[]:[c,...q.filter(x=>x.after===c.id)])};
+
+// Four-stroke engine. th runs 0..4π over one cycle: intake, compression, power, exhaust.
+const PI=Math.PI,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const lobe=(()=>{let d='';for(let g=0;g<360;g+=5){const f=(g>180?g-360:g)*PI/180,r=10+(Math.abs(f)<PI/4?12*Math.cos(2*f)**2:0);d+=(d?'L':'M')+(r*Math.sin(f)).toFixed(1)+' '+(r*Math.cos(f)).toFixed(1)}return d+'z'})();
+const P=Array.from({length:26},(_,i)=>[(i*.7549+.13)%1,(i*.5698+.21)%1]);
+const valve=(n,x)=>'<g data-e="'+n+'"><path d="M'+(x-2)+' 54h4v50l12 8h-28l12-8z" fill="#dfe4ea"/></g><g transform="translate('+x+' 44)"><path data-e="'+n+'c" d="'+lobe+'" fill="#ff6a1f"/><circle r="3" fill="#1c1f24"/></g>';
+const ENGINE='<div class="stage"><svg viewBox="0 0 300 360" role="img" aria-label="Animated cutaway of one engine cylinder running through intake, compression, power and exhaust">'+
+ '<path d="M88 70H212V112H200V240H212V112H88V240H100V112H88z" fill="#5b636e"/><path d="M88 70h124v42H88z" fill="#5b636e"/>'+
+ '<path d="M56 84h54q15 0 15 28" fill="none" stroke="#1c1f24" stroke-width="14"/><path d="M244 84h-54q-15 0-15 28" fill="none" stroke="#1c1f24" stroke-width="14"/>'+
+ '<circle cx="150" cy="290" r="58" fill="#2b3037" stroke="#5b636e" stroke-width="6"/><rect x="100" y="112" width="100" height="129" fill="#14161a"/>'+
+ '<rect data-e="gas" x="100" y="112" width="100"/><g data-e="dots">'+P.map(()=>'<circle r="3"/>').join('')+'</g>'+
+ '<path d="M145 58h10v46h-10z" fill="#fff"/><path d="M148 104h4v8h-4z" fill="#dfe4ea"/><path data-e="spark" d="m150 108 4 10 11 2-9 6 2 11-8-7-8 7 2-11-9-6 11-2z" fill="#fff3a6"/>'+
+ valve('in',125)+valve('ex',175)+
+ '<g data-e="crank"><path d="M138 290 130 322a22 22 0 0 0 40 0L162 290 158 254h-16z" fill="#aeb6c0"/></g><path data-e="rod" stroke="#dfe4ea" stroke-width="11" stroke-linecap="round"/><circle data-e="pin" r="7" fill="#ff6a1f"/><circle cx="150" cy="290" r="8" fill="#1c1f24"/>'+
+ '<g data-e="pis"><path d="M101-28h98v44h-24v-10h-50v10h-24z" fill="#c9d0d8"/><path d="M101-20h98M101-13h98" stroke="#1c1f24" stroke-width="2.5"/><circle cx="150" r="6" fill="#1c1f24"/></g>'+
+ '<text x="2" y="62">Air + fuel</text><text x="298" y="62" text-anchor="end">Exhaust</text><text x="220" y="180">Piston <tspan data-e="dir"></tspan></text><text x="218" y="295">Crank</text><text data-e="turn" x="2" y="295"></text></svg></div>';
+function engine(card,th){
+ const q=card.eng||(card.eng=Object.fromEntries([...card.querySelectorAll('[data-e]')].map(e=>[e.dataset.e,e])));
+ th%=4*PI;const s=Math.min(3,th/PI|0),f=th/PI-s;
+ const px=150+36*Math.sin(th),py=290-36*Math.cos(th),y=py-Math.sqrt(1e4-(36*Math.sin(th))**2),top=y-28,lift=n=>s===n?12*Math.sin(f*PI)**2:0;
+ const at=(e,k,v)=>q[e].setAttribute(k,v);
+ at('pis','transform','translate(0 '+y+')');at('rod','d','M150 '+y+'L'+px+' '+py);at('pin','cx',px);at('pin','cy',py);
+ at('crank','transform','rotate('+th*180/PI+' 150 290)');
+ at('in','transform','translate(0 '+lift(0)+')');at('ex','transform','translate(0 '+lift(3)+')');
+ at('inc','transform','rotate('+(th-PI/2)*90/PI+')');at('exc','transform','rotate('+(th-3.5*PI)*90/PI+')');
+ at('gas','height',Math.max(0,top-112));at('gas','fill',['#36a3ff','#36a3ff','#ff6a1f','#8b8f96'][s]);at('gas','opacity',[.12+.1*f,.22+.45*f,.95-.5*f,.4-.3*f][s]);
+ at('spark','opacity',s===2&&f<.16?1:0);
+ q.dir.textContent=s%2?'↑':'↓';q.turn.textContent='Turn '+(s<2?1:2)+' of 2';
+ [...q.dots.children].forEach((d,i)=>{
+  const [u,v]=P[i],w=s===2?3:1.2;let x=106+u*88+w*Math.sin(th*9+i*2),Y=116+v*Math.max(2,top-120),o=1;
+  const g=s===0?(f-i/P.length*.7)/.3:s===3?(1-f-i/P.length*.7)/.3:1; // under 1: still travelling through a port
+  if(g<1){const side=s?1:-1,vx=150+side*25;
+   if(g<0)o=0;else if(g<.5){x=vx+side*(1-g*2)*68;Y=84+(g*2)**3*26}else{const m=g*2-1;x=vx+(x-vx)*m;Y=112+(Y-112)*m}}
+  d.setAttribute('cx',x);d.setAttribute('cy',Y);d.setAttribute('opacity',o);d.setAttribute('fill',['#8fd0ff','#8fd0ff','#ffe08a','#c4c8ce'][s]);
+ });
+}
+// ms is the card's own clock: 5 s per stroke, then two quick full cycles.
+function drawAnim(card,ms){
+ const c=byId[card.dataset.id];ms%=c.ms;const n=Math.min(4,ms/5000|0);
+ engine(card,calm?(n%4+.5)*PI:n<4?ms/5000*PI:(ms-20000)/3000*4*PI);
+ if(card.step!==n){card.step=n;card.querySelector('.cap').innerHTML='<h2>'+esc(c.steps[n][0])+'</h2><p>'+esc(c.steps[n][1])+'</p>';card.querySelectorAll('.steps i').forEach((e,i)=>e.classList.toggle('now',n===4||i===n))}
+}
+
+let S={likes:{},saves:{},cm:{},q:{}};
+try{const r=localStorage.getItem('learnscroll.v1');if(r)S={...S,...JSON.parse(r)}}catch(e){}
+const save=()=>{try{localStorage.setItem('learnscroll.v1',JSON.stringify(S))}catch(e){}};
+
+// Spaced repetition. S.q[id]={n:right answers in a row on due days, due:local midnight when it returns}
+const GAPS=[1,3,7,14,30,60];
+const midnight=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+n);return +d};
+const isDue=c=>!!S.q[c.id]&&S.q[c.id].due<=Date.now();
+// Returns the days until the card comes back, or 0 if a right answer came before it was due and changes nothing.
+function grade(id,ok){
+ const q=S.q[id];if(ok&&q&&q.due>Date.now())return 0;
+ const n=ok?Math.min((q?q.n:0)+1,GAPS.length-1):0;
+ S.q[id]={n,due:midnight(GAPS[n])};save();return GAPS[n];
+}
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const I={
+ like:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>',
+ cm:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>',
+ save:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12a1 1 0 0 1 1 1v19l-7-5-7 5V3a1 1 0 0 1 1-1z"/></svg>',
+ share:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 4l8 8-8 8v-5c-6 0-9.5 2-12 6 1-6 4-11 12-12z"/></svg>'
+};
+let uid=0;
+function html(c,rv){
+ const t=T[c.t],tag=c.l?t.n+' · '+c.l:t.n;let in_='';
+ if(c.k==='fact')in_=(c.big?'<div class="big">'+esc(c.big)+'</div>':'')+'<h2>'+esc(c.h)+'</h2>'+c.b.map(x=>'<p>'+esc(x)+'</p>').join('');
+ else if(c.k==='quiz')in_='<h2>'+esc(c.h)+'</h2><div class="opts">'+c.o.map((o,j)=>'<button data-o="'+j+'">'+esc(o)+'</button>').join('')+'</div><p class="why">'+esc(c.w)+'</p>';
+ else if(c.k==='anim')in_='<div class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="cap"></div>';
+ else if(c.k==='play')in_='<h2>'+esc(c.h)+'</h2><p class="tip">'+esc(c.p)+'</p><p class="src">'+esc(c.src)+'</p><div class="acts"><button class="say snd">Turn sound on</button><a class="say alt" href="https://www.youtube.com/watch?v='+c.vid+'" target="_blank" rel="noopener">Open in YouTube</a></div>';
+ else if(c.k==='yt')in_='<div class="big">'+esc(c.big)+'</div><h2>'+esc(c.h)+'</h2>'+c.b.map(x=>'<p>'+esc(x)+'</p>').join('')+'<div><p class="src">'+esc(c.src)+'</p><a class="say" href="'+esc(c.url)+'" target="_blank" rel="noopener">'+YT+'Watch on YouTube</a></div>';
+ else in_='<div class="big" lang="'+c.c+'">'+esc(c.s)+'</div><h2>'+esc(c.m)+'</h2><p class="pr">'+esc(c.p)+'</p><div><button class="say">Hear it</button></div>';
+ const n=(S.cm[c.id]||[]).length;
+ return '<section class="card k-'+c.k+'" data-id="'+c.id+'" data-u="'+(uid++)+'" style="--bg:'+t.bg+';--ac:'+t.ac+';--on:'+t.on+'">'+(c.k==='anim'?ENGINE:c.k==='play'?'<div class="player"></div>':c.k==='yt'?LOTS:M[c.t])+
+ '<div class="body"><div class="in"><div><span class="tag">'+esc(tag)+(c.k==='quiz'?' · Quiz':'')+'</span>'+(rv?'<span class="tag rv">Review</span>':'')+'</div>'+in_+'</div></div>'+
+ '<div class="rail"><button data-a="like" aria-pressed="'+!!S.likes[c.id]+'" aria-label="Like">'+I.like+'<span>'+(S.likes[c.id]?'Liked':'Like')+'</span></button>'+
+ '<button data-a="cm" aria-label="Comments">'+I.cm+'<span>'+n+'</span></button>'+
+ '<button data-a="save" aria-pressed="'+!!S.saves[c.id]+'" aria-label="Save">'+I.save+'<span>Save</span></button>'+
+ '<button data-a="share" aria-label="Copy to share">'+I.share+'<span>Share</span></button></div>'+
+ '<div class="paused"><span>Paused · tap to play</span></div><div class="prog"><i></i></div></section>';
+}
+const byId=Object.fromEntries(D.map(c=>[c.id,c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+
+const feed=document.getElementById('feed'),bar=document.getElementById('bar');
+const TABS=[['all','For you'],['vid','Videos'],['mech','Mechanics'],['hist','History'],['know','Knowledge'],['lang','Languages'],['saved','Saved']];
+let tab='all',auto=true,hold=false,active=null,t0=0,dur=0,quizDone=false,builtOn=0;
+bar.innerHTML=TABS.map(([k,n])=>'<button data-t="'+k+'" aria-pressed="'+(k===tab)+'">'+n+'</button>').join('')+'<button id="auto" aria-pressed="true">Autoplay on</button>';
+
+function pool(){
+ if(tab==='saved')return D.filter(c=>S.saves[c.id]);
+ if(tab==='vid')return V;
+ const p=pair(shuffle(tab==='all'?D:D.filter(c=>c.t===tab)));
+ // Spread the video cards out: one near the start, then one every five cards.
+ const vids=p.filter(c=>c.k==='play'),rest=p.filter(c=>c.k!=='play'&&!vids.some(v=>v.id===c.after)),out=[];
+ rest.forEach((c,i)=>{if(i%5===1&&!c.after&&vids.length)out.push(vids.shift());out.push(c)});
+ return pair([...out,...vids,...p.filter(c=>!rest.includes(c)&&c.k!=='play')]);
+}
+function more(){
+ const p=pool();if(!p.length)return false;
+ const due=p.filter(isDue).sort((a,b)=>S.q[a.id].due-S.q[b.id].due),rest=p.filter(c=>!due.includes(c));
+ feed.insertAdjacentHTML('beforeend',due.map(c=>html(c,true)).join('')+rest.map(c=>html(c)).join(''));watch();return true;
+}
+function build(){
+ feed.innerHTML='';uid=0;active=null;builtOn=midnight(0);
+ if(!more())feed.innerHTML='<section class="card" style="--bg:#1b1b1f;--ac:#ffd23f;--on:#111"><div class="body"><h2>Nothing saved yet</h2><p>Tap Save on any card and it will show up here.</p></div></section>';
+ feed.scrollTop=0;
+}
+const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting)activate(e.target)},{root:feed,threshold:.6});
+function watch(){for(const c of feed.querySelectorAll('.card:not([data-w])')){c.dataset.w=1;if(c.classList.contains('k-anim'))drawAnim(c,0);if(c.dataset.id)io.observe(c)}}
+
+function activate(card){
+ if(active===card)return;
+ if(active){active.classList.remove('on','hold');active.querySelector('.prog i').style.width=0}
+ active=card;card.ms=0;card.classList.add('on');hold=false;
+ const c=byId[card.dataset.id];quizDone=card.classList.contains('done');
+ const words=card.querySelector('.in').textContent.split(/\s+/).length;
+ dur=c.k==='quiz'||c.k==='play'?0:c.ms?c.ms:Math.max(7000,3000+words*330);t0=performance.now();
+ if(!card.nextElementSibling)more();
+}
+function next(){const n=active&&active.nextElementSibling;if(n)n.scrollIntoView({behavior:'smooth'})}
+// YouTube player. One at a time: it is made once a video card has settled on screen and removed when the card leaves.
+let yp=null,ypCard=null,ypReady=false,playing=null,muted=true,ytApi=null;
+const loadYT=()=>ytApi||(ytApi=new Promise((ok,no)=>{
+ if(window.YT&&window.YT.Player)return ok();
+ window.onYouTubeIframeAPIReady=ok;const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=no;document.head.append(s);setTimeout(no,10000);
+}));
+const setHold=v=>{hold=v;if(active)active.classList.toggle('hold',v)};
+function unmount(){
+ if(!ypCard)return;
+ try{if(ypReady)muted=yp.isMuted();yp&&yp.destroy()}catch(e){}
+ ypCard.querySelector('.player').innerHTML='';yp=ypCard=null;ypReady=false;playing=null;
+}
+function noVideo(card,m){
+ if(ypCard!==card)return;
+ try{yp&&yp.destroy()}catch(e){}
+ yp=null;ypReady=false;card.querySelector('.player').innerHTML='<p>'+m+'</p>';dur=8000;t0=performance.now();
+}
+function mount(card){
+ ypCard=card;const box=card.querySelector('.player');box.innerHTML='<p>Loading video</p>';
+ loadYT().then(()=>{
+  if(ypCard!==card)return;
+  box.innerHTML='<div></div>';
+  yp=new window.YT.Player(box.firstChild,{width:'100%',height:'100%',videoId:byId[card.dataset.id].vid,playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
+   onReady:()=>{if(ypCard!==card)return;ypReady=true;if(muted)yp.mute();else yp.unMute()},
+   onStateChange:e=>{
+    if(ypCard!==card)return;
+    if(e.data===0){if(auto)next();else{playing=false;setHold(true)}}
+    else if(e.data===2&&playing){playing=false;setHold(true)}
+    else if(e.data===1&&hold){playing=true;setHold(false)}
+   },
+   onAutoplayBlocked:()=>{if(ypCard!==card)return;if(!yp.isMuted()){yp.mute();yp.playVideo()}else{playing=false;setHold(true)}},
+   onError:e=>noVideo(card,e.data===101||e.data===150?'The owner only allows this video on YouTube. Use the button below.':e.data===153?'YouTube videos only play when this page is opened from a website address.':'This video is not available right now.')
+  }});
+ }).catch(()=>{ytApi=null;noVideo(card,'YouTube could not be reached. Check your connection.')});
+}
+function syncVideo(){
+ if(ypCard&&ypCard!==active)unmount();
+ if(!active||!active.classList.contains('k-play'))return;
+ if(!ypCard&&Math.abs(active.getBoundingClientRect().top-feed.getBoundingClientRect().top)<4)mount(active);
+ if(!ypReady)return;
+ const open=sheet.classList.contains('open'),want=!hold&&!open&&!document.hidden;
+ active.querySelector('.player').classList.toggle('off',open);
+ if(want!==playing){playing=want;want?yp.playVideo():yp.pauseVideo()}
+ const d=yp.getDuration(),b=active.querySelector('.snd'),t=yp.isMuted()?'Turn sound on':'Mute';
+ if(d)active.querySelector('.prog i').style.width=yp.getCurrentTime()/d*100+'%';
+ if(b.textContent!==t)b.textContent=t;
+}
+let last=performance.now();
+function tick(now){
+ const dt=now-last;last=now;
+ if(active&&auto&&dur&&!hold&&!document.getElementById('sheet').classList.contains('open')){
+  const el=now-t0,p=Math.min(1,el/dur);active.querySelector('.prog i').style.width=(p*100)+'%';
+  if(p>=1){dur=0;next()}
+ }else if(active)t0+=dt;
+ if(active&&!hold&&active.classList.contains('k-anim')&&!sheet.classList.contains('open'))drawAnim(active,active.ms=(active.ms||0)+dt);
+ syncVideo();
+ requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',1800)}
+function speak(c){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(c.s.replace(' / ',', '));u.lang=c.c;u.rate=.85;speechSynthesis.speak(u)}catch(e){toast('Audio is not available here')}}
+
+let cur=null;
+const sheet=document.getElementById('sheet'),list=document.getElementById('list');
+function openCm(card){cur=card;drawCm();sheet.classList.add('open');document.getElementById('ci').focus()}
+function drawCm(){const a=S.cm[cur.dataset.id]||[];list.innerHTML=a.length?a.map(x=>'<p>'+esc(x.t)+'<small>'+esc(new Date(x.at).toLocaleString())+'</small></p>').join(''):'<p class="none">No comments yet. Add a thought, a question or a memory trick.</p>'}
+document.getElementById('shx').onclick=()=>sheet.classList.remove('open');
+sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('open')};
+document.getElementById('cf').onsubmit=e=>{
+ e.preventDefault();const i=document.getElementById('ci'),v=i.value.trim();if(!v)return;
+ const id=cur.dataset.id;(S.cm[id]=S.cm[id]||[]).push({t:v,at:Date.now()});save();i.value='';drawCm();
+ const n=S.cm[id].length;feed.querySelectorAll('.card[data-id="'+id+'"] [data-a=cm] span').forEach(s=>s.textContent=n);
+};
+
+bar.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.id==='auto'){auto=!auto;b.setAttribute('aria-pressed',auto);b.textContent='Autoplay '+(auto?'on':'off');if(auto)t0=performance.now();return}
+ tab=b.dataset.t;bar.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));build();
+};
+
+feed.onclick=e=>{
+ const card=e.target.closest('.card');if(!card||!card.dataset.id)return;const id=card.dataset.id,c=byId[id];
+ const a=e.target.closest('[data-a]'),o=e.target.closest('[data-o]');
+ if(a){
+  const k=a.dataset.a;
+  if(k==='like'||k==='save'){const st=k==='like'?S.likes:S.saves;st[id]=!st[id];if(!st[id])delete st[id];save();
+   feed.querySelectorAll('.card[data-id="'+id+'"] [data-a='+k+']').forEach(x=>{x.setAttribute('aria-pressed',!!st[id]);if(k==='like')x.querySelector('span').textContent=st[id]?'Liked':'Like'});
+   if(k==='save')toast(st[id]?'Saved':'Removed from Saved')}
+  if(k==='cm')openCm(card);
+  if(k==='share'){const txt=c.steps?c.steps.map(x=>x.join('. ')).join('\n'):card.querySelector('.in').innerText.replace(/\n+/g,'\n')+(c.vid?'\nhttps://www.youtube.com/watch?v='+c.vid:c.url?'\n'+c.url:'');navigator.clipboard.writeText(txt+'\n— from LearnScroll').then(()=>toast('Copied, paste it anywhere'),()=>toast('Copy is not available here'))}
+  return;
+ }
+ if(o){
+  if(card.classList.contains('done'))return;card.classList.add('done');
+  const j=+o.dataset.o,days=grade(id,j===c.a);card.querySelectorAll('[data-o]').forEach(b=>{if(+b.dataset.o===c.a)b.classList.add('ok')});
+  if(j!==c.a){o.classList.add('no');
+   let n=card;for(let i=0;i<4&&n.nextElementSibling;i++)n=n.nextElementSibling;
+   n.insertAdjacentHTML('afterend',html(c,true));watch();toast('Missed it. Back soon, and again tomorrow');
+  }else toast(days?'Correct! Back in '+days+' days':'Correct!');
+  if(card===active){dur=5500;t0=performance.now()}
+  return;
+ }
+ if(e.target.closest('a')){if(card===active){hold=true;card.classList.add('hold')}return}
+ if(e.target.closest('.snd')){if(ypReady&&card===active){yp.isMuted()?yp.unMute():yp.mute();muted=yp.isMuted()}return}
+ if(e.target.closest('.say')){speak(c);return}
+ if(card===active){hold=!hold;card.classList.toggle('hold',hold)}
+};
+document.addEventListener('keydown',e=>{
+ if(sheet.classList.contains('open')){if(e.key==='Escape')sheet.classList.remove('open');return}
+ if(e.key==='ArrowDown'||e.key==='j'){e.preventDefault();next()}
+ if((e.key==='ArrowUp'||e.key==='k')&&active&&active.previousElementSibling){e.preventDefault();active.previousElementSibling.scrollIntoView({behavior:'smooth'})}
+ if(e.key===' '&&active){e.preventDefault();hold=!hold;active.classList.toggle('hold',hold)}
+});
+// Left open overnight: show today's reviews when the person comes back.
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&builtOn!==midnight(0)&&!sheet.classList.contains('open')&&pool().some(isDue))build();
+});
+build();
+}
+</script>
+</body>
+</html>
